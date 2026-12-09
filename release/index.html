@@ -36,6 +36,16 @@ dialog.map-dialog{width:min(1150px,calc(100vw - 24px))}.map-scroll{min-width:0;o
 .certificate-sheet{display:block;width:min(100%,max(240px,40vh));height:auto;aspect-ratio:213/296;margin:12px auto 18px;box-shadow:0 2px 12px #463c2829;border:1px solid #d5d0c6}.ending-note{display:block;margin-top:9px}.ending-message{text-wrap:pretty}
 @media(max-width:430px){.encounter{gap:11px}.speaker-portrait{height:145px}#dialog-body .encounter p{font-size:16px}}
 .identity-clue{font-size:13px;color:#5a624c;margin:8px 0 12px}.identity-clue summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.fish-journal{padding:12px 0 17px;margin-bottom:12px;border-bottom:1px solid var(--line)}.fish-journal h3{margin:0 0 8px}.fish-journal .outline{padding:5px 10px;font-size:13px}.fish-totals{display:flex;flex-wrap:wrap;gap:6px 16px;padding:8px 0;font-size:13px;color:#52685c}.fish-totals span{white-space:nowrap}.fish-totals b{font-variant-numeric:tabular-nums;color:#264736}.side-scene{position:relative;border-radius:10px;overflow:hidden}.side-scene canvas{display:block;width:100%;height:165px}.pond-scene{background:linear-gradient(155deg,#e7edda,#ceddd0)}.cat-scene{background:radial-gradient(ellipse at 50% 38%,#fcf4de,#dde6d7)}.bobber{position:absolute;top:52%;left:50%;width:6px;height:14px;transform:rotate(12deg);border-radius:65%;background:linear-gradient(#b64d3d 0 47%,#fff1c8 47%);box-shadow:1px 1px 1px #5c7568;pointer-events:none}.casting .bobber{animation:bobber-pull .36s ease-in-out}.casting .bobber::after{content:"";position:absolute;top:9px;left:-11px;width:24px;height:8px;border:1px solid #f4f1cf;border-radius:50%}@keyframes bobber-pull{0%{transform:translate(7px,-13px) rotate(30deg)}42%{transform:translate(-1px,4px) rotate(-18deg)}100%{transform:rotate(12deg)}}#dialog-body .fish-result{color:#31583e;font-weight:650;margin:4px 0 7px}.fish-result:empty{display:none}.dialog-actions button:disabled{opacity:.55;cursor:default}@media(prefers-reduced-motion:reduce){.casting .bobber{animation:none}}
+.find-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.find-buttons button{display:inline-flex;align-items:center;gap:7px;background:#eef5f1;color:#225c50;border:1px solid #8dad9d;border-radius:8px;font-size:14px;font-weight:700;min-height:38px;padding:6px 13px}
+.find-buttons button:last-child{color:#704728;background:#fbf2e4;border-color:#bf9f75}
+.find-buttons svg{width:17px;height:17px}
+.red-directions p{margin:12px 0 6px}
+.world-label[data-kind="pond"]{background:#216a66;color:white;border-color:#f3fff9;z-index:1}
+.world-label[data-kind="pond"]:after{background:#248a83}
+.world-label[data-kind="cat"]{background:#714d30;color:white;border-color:#ffefd3;z-index:2}
+.world-label[data-kind="cat"]:after{background:#bd7844}
 
 </style>
 </head>
@@ -3217,6 +3227,7 @@ const CampusPlan=(()=>{
   site("two","第二教學大樓","329,270 399,270 399,265 408,265 408,270 480,270 480,295 422,295 422,306 388,306 388,295 329,295",[405,313],8.5,3,"ochre");
   site("chem","化學館","503,270 577,270 577,333 550,333 550,296 503,296",[526,304],7.5,3,"tan");
   site("red","紅樓",rect(418,316,474,340),[484,328],5.8,2,"red");
+  site("pond","紅樓後方魚池",rect(372,314,405,333),[391,338],.65,1,"pond",{kind:"pond",tag:"釣魚點",tint:"#dcebe0",text:"在北朝上的全區地圖上，魚池位於紅樓西側、第二教學大樓南側。走到石岸就能下竿，魚可以帶去找校貓燒賣換科館徽章。"});
   site("four","第四教學大樓",rect(235,350,262,450),[226,400],9,4,"screen");
   site("history","校史館（一大川堂）","278,343 413,343 413,372 304,372 304,426 313,426 313,454 278,454",[354,379],3.7,1,"history");
   site("three","第三教學大樓","335,383 483,383 483,453 433,453 433,465 372,465 372,453 335,453",[405,469],9.5,4,"third",{atrium:rect(352,403,467,435)});
@@ -3279,9 +3290,10 @@ const CampusPlan=(()=>{
   const walkBounds=walkPolys.map(p=>({poly:p,...bounds(p)}));
   function outdoors(x,z){return walkBounds.some(p=>x>=p.l&&x<=p.r&&z>=p.n&&z<=p.s&&inside(x,z,p.poly));}
   const structures=places.filter(p=>p.kind==="building");
+  const barriers=places.filter(p=>p.kind==="building"||p.kind==="pond");
   const posts=[],trees=[];
   function blocked(x,z,r=.37){
-    for(const p of structures){
+    for(const p of barriers){
       if(x<p.l-r||x>p.r+r||z<p.n-r||z>p.s+r)continue;
       // Covered atrium is part of the indoor building.
       if(distance(x,z,p)<r)return true;
@@ -3295,6 +3307,73 @@ const CampusPlan=(()=>{
   return {places,structures,point,toPlan,ring,rect,bounds,inside,edgeDistance,distance,capsule,radius,zones,roads,paths,gates,posts,trees,ribbon,outdoors,blocked,spawn:{x:sx,z:sz}};
 })();
 
+
+</script><script>
+"use strict";
+// Route the two optional walking guides over the same outdoor space and
+// obstacles that the player uses. Cache grid edges between route requests.
+const CampusDirections=(()=>{
+  const spacing=1.2,[left,top]=CampusPlan.point(40,10),[right,bottom]=CampusPlan.point(1155,706);
+  const cols=Math.ceil((right-left)/spacing)+1,rows=Math.ceil((bottom-top)/spacing)+1;
+  const edges=new Uint8Array(cols*rows),checked=new Uint8Array(cols*rows);
+  const dirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]];
+  const pos=id=>({x:left+id%cols*spacing,z:top+Math.floor(id/cols)*spacing});
+  const length=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z);
+  function clear(a,b){
+    const n=Math.max(1,Math.ceil(length(a,b)/.32));
+    for(let i=1;i<=n;i++){
+      const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n;
+      if(!CampusPlan.outdoors(x,z)||CampusPlan.blocked(x,z,.39))return false;
+    }
+    return true;
+  }
+  function anchor(p){
+    const cx=Math.round((p.x-left)/spacing),cz=Math.round((p.z-top)/spacing),near=[];
+    for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
+      const x=cx+dx,z=cz+dz;
+      if(x>=0&&x<cols&&z>=0&&z<rows)near.push(z*cols+x);
+    }
+    return near.sort((a,b)=>length(p,pos(a))-length(p,pos(b))).find(id=>clear(p,pos(id)));
+  }
+  function plan(start,goal){
+    const first=anchor(start),last=anchor(goal);
+    if(first===undefined||last===undefined)return [];
+    const seen=new Int32Array(cols*rows).fill(-1),queue=new Int32Array(cols*rows);
+    let head=0,tail=1;queue[0]=first;seen[first]=first;
+    while(head<tail&&seen[last]===-1){
+      const id=queue[head++],x=id%cols,z=Math.floor(id/cols);
+      for(let j=0;j<dirs.length;j++){
+        const nx=x+dirs[j][0],nz=z+dirs[j][1],next=nz*cols+nx,mask=1<<j;
+        if(nx<0||nx>=cols||nz<0||nz>=rows||seen[next]!==-1)continue;
+        if(!(checked[id]&mask)){
+          checked[id]|=mask;
+          if(clear(pos(id),pos(next)))edges[id]|=mask;
+        }
+        if(edges[id]&mask){seen[next]=id;queue[tail++]=next;}
+      }
+    }
+    if(seen[last]===-1)return [];
+    const path=[{x:goal.x,z:goal.z}];
+    for(let id=last;id!==first;id=seen[id])path.push(pos(id));
+    path.push(pos(first));return path.reverse();
+  }
+  function guide(){
+    let path=[],end=null,previous=null,index=0,result=null;
+    return (start,goal)=>{
+      if(previous&&length(previous,start)<.18&&length(end,goal)<.22)return result;
+      const moved=!end||length(end,goal)>1.4;
+      previous={x:start.x,z:start.z};
+      if(clear(start,goal)){end={x:goal.x,z:goal.z};path=[];index=0;return result={next:goal,routed:true};}
+      if(moved||!path.length||!clear(start,path[index])){
+        path=plan(start,goal);index=0;end={x:goal.x,z:goal.z};
+      }
+      if(!path.length)return result={next:goal,routed:false};
+      while(index+1<path.length&&clear(start,path[index+1]))index++;
+      return result={next:path[index],routed:true};
+    };
+  }
+  return {guide};
+})();
 
 </script><script>
 /* Campus coordinates run east along +x and south along +z. All dimensions are
@@ -3774,12 +3853,40 @@ const Scenery=(()=>{
       const [x,z]=P.point(u,v);if(!P.blocked(x,z,1.65))bench(m,x,z);
     }
   }
+  function pond(m,p){
+    const {x,z,w,d,l,r,n,s}=p,stone="#919f97",water="#418c85";
+    m.box(x,.08,z,w,.19,d,"#6d7972");
+    m.box(x,.27,z,w-.36,.07,d-.36,water);
+    for(const edge of [l+.14,r-.14])m.box(edge,.24,z,.28,.23,d,stone);
+    for(const edge of [n+.14,s-.14])m.box(x,.24,edge,w-.54,.23,.28,stone);
+    // The long stone coping is divided into slabs; the landing is at the south bank.
+    for(let i=0;i<10;i++)for(const edge of [n+.14,s-.14]){
+      m.box(l+(i+.5)*w/10,.47,edge,w/10-.025,.055,.33,i%3?"#c3c6b9":"#b4bcaf");
+    }
+    for(const edge of [l+.14,r-.14])m.box(edge,.47,z,.33,.055,d-.54,"#bbc2b7");
+    m.box(p.entry.x,.15,s+.55,2.25,.055,.95,"#c4c6b7");
+    for(const [u,v] of [[.24,.28],[.33,.37],[.65,.70],[.79,.48]]){
+      const cx=l+w*u,cz=n+d*v;
+      m.tile(cx,cz,.64,.035,"#a1c4ae",.352);
+      m.tile(cx+.25,cz+.10,.32,.027,"#a1c4ae",.352);
+    }
+    for(const [u,v,c] of [[.36,.54,"#be8553"],[.63,.42,"#b19a6c"],[.68,.53,"#c68e65"]]){
+      const cx=l+w*u,cz=n+d*v;
+      m.face([[cx-.23,.355,cz],[cx,.355,cz-.077],[cx+.23,.355,cz],[cx,.355,cz+.077]],c);
+      m.face([[cx+.16,.355,cz],[cx+.32,.355,cz-.09],[cx+.32,.355,cz+.09]],c);
+    }
+    for(let i=0;i<7;i++){
+      const cx=l+.6+(i%3)*.22,cz=n+.48+Math.floor(i/3)*.21;
+      m.face([[cx-.03,.34,cz],[cx+.04,.34,cz],[cx+.12*Math.sin(i),.78+(i%3)*.14,cz+.10]],"#638058");
+    }
+  }
   function full(){
     if(cache)return cache;
     const ground=new Model(),structures=[];
     roadSurface(ground);
     for(const p of P.places){
       if(p.kind==="gate"){A.gate(ground);continue;}
+      if(p.kind==="pond"){pond(ground,p);continue;}
       if(p.kind==="track"||p.kind==="court"){A.field(ground,p);continue;}
       const solid=new Model(),base=new Model();
       A.build(solid,p);
@@ -3799,6 +3906,7 @@ const Scenery=(()=>{
     const base=[[p.l-pad,p.n-pad],[p.r+pad,p.n-pad],[p.r+pad,p.s+pad+1.5],[p.l-pad,p.s+pad+1.5]];
     A.shell(m,base,-.9,.03,"#b6a487","#c2cdb2");
     if(p.kind==="gate")A.gate(m);
+    else if(p.kind==="pond")pond(m,p);
     else if(p.kind==="track"||p.kind==="court")A.field(m,p);
     else A.build(m,p);
     return {data:m.finish(),size:Math.max(p.w+2*pad,p.d+2*pad+1.5),height:p.h};
@@ -4103,6 +4211,35 @@ const StreetLife=(()=>{
 
 </script><script>
 "use strict";
+// Plan junctions define walkable segments. Distance carries over through turns.
+const Walkways=(()=>{
+  function network(points,links){
+    const nodes=points.map(([u,v])=>({pos:CampusPlan.point(u,v),links:[]}));
+    for(const [a,b] of links){nodes[a].links.push(b);nodes[b].links.push(a);}
+    const pick=list=>list[Math.floor(Math.random()*list.length)];
+    function start(farFrom){
+      const candidates=nodes.map((_,i)=>i).filter(i=>!farFrom||Math.hypot(nodes[i].pos[0]-farFrom.x,nodes[i].pos[1]-farFrom.z)>32);
+      const from=pick(candidates),[x,z]=nodes[from].pos;
+      return {from,to:pick(nodes[from].links),progress:0,steps:0,x,z,turn:0};
+    }
+    function advance(a,distance){
+      a.steps+=distance;
+      while(true){
+        const [x,z]=nodes[a.from].pos,[u,v]=nodes[a.to].pos,dx=u-x,dz=v-z,len=Math.hypot(dx,dz);
+        if(a.progress+distance<len){
+          a.progress+=distance;a.x=x+dx*a.progress/len;a.z=z+dz*a.progress/len;a.turn=Math.atan2(-dx,-dz);return;
+        }
+        distance-=len-a.progress;const previous=a.from;a.from=a.to;
+        const next=nodes[a.from].links.filter(n=>n!==previous);a.to=next.length?pick(next):previous;a.progress=0;
+      }
+    }
+    return {start,advance};
+  }
+  return {network};
+})();
+
+</script><script>
+"use strict";
 const Presidents=(()=>{
   const models=new Map();
   // Figures face local -Z. Each pose shares the same tailoring and facial details.
@@ -4190,28 +4327,13 @@ const Presidents=(()=>{
   // on arrival, so a player can follow them without any jumps between routes.
   const points=[[615,558],[615,320],[615,239],[587,239],[326,239],[225,239],[92,239],[225,340],[225,431],[148,431],[587,345],[594,496],[802,320],[850,352],[980,333],[1068,320],[1001,500]];
   const links=[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[5,7],[7,8],[8,9],[3,10],[10,11],[1,12],[12,13],[13,14],[14,15],[14,16]];
-  const nodes=points.map(([u,v])=>({pos:CampusPlan.point(u,v),links:[]}));
-  for(const [a,b] of links){nodes[a].links.push(b);nodes[b].links.push(a);}
-  function pick(list){return list[Math.floor(Math.random()*list.length)];}
+  const paths=Walkways.network(points,links);
   function create(){
-    const starts=nodes.map((_,i)=>i),first=pick(starts);
-    const second=pick(starts.filter(i=>Math.hypot(nodes[i].pos[0]-nodes[first].pos[0],nodes[i].pos[1]-nodes[first].pos[1])>32));
-    function walker(role,from){
-      return {role,from,to:pick(nodes[from].links),progress:0,speed:1.18+Math.random()*.34,steps:0,x:nodes[from].pos[0],z:nodes[from].pos[1],turn:0,poses:poses(role)};
-    }
-    const people=[walker("former",first),walker("current",second)];
-    function advance(a,distance){
-      a.steps+=distance;
-      while(true){
-        const [x,z]=nodes[a.from].pos,[u,v]=nodes[a.to].pos,dx=u-x,dz=v-z,len=Math.hypot(dx,dz);
-        if(a.progress+distance<len){
-          a.progress+=distance;a.x=x+dx*a.progress/len;a.z=z+dz*a.progress/len;a.turn=Math.atan2(-dx,-dz);return;
-        }
-        distance-=len-a.progress;const previous=a.from;a.from=a.to;
-        const next=nodes[a.from].links.filter(n=>n!==previous);a.to=next.length?pick(next):previous;a.progress=0;
-      }
-    }
-    for(const p of people)advance(p,Math.random()*4);
+    const first=paths.start(),second=paths.start(first);
+    const people=[first,second].map((p,i)=>{
+      const role=i===0?"former":"current";
+      paths.advance(p,Math.random()*4);return {...p,role,speed:1.18+Math.random()*.34,poses:poses(role)};
+    });
     function nearby(player){
       let closest=null,distance=2.65;
       for(const a of people){const d=Math.hypot(a.x-player.x,a.z-player.z);if(d<distance){distance=d;closest=a;}}
@@ -4222,13 +4344,142 @@ const Presidents=(()=>{
         return x>=-pad&&x<=w+pad&&y>=-pad&&y<=h+pad;
       }).map(a=>({x:a.x,z:a.z,turn:a.turn,data:a.poses[2+Math.round(Math.sin(a.steps*3.65)*2)]}));
     }
-    return {people,nearby,items,update:dt=>{for(const p of people)advance(p,p.speed*dt);}};
+    return {people,nearby,items,update:dt=>{for(const p of people)paths.advance(p,p.speed*dt);}};
   }
   function portrait(canvas,role){
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
     AtlasRenderer.paint(canvas,AtlasRenderer.view(0,0,1.49,Math.min(w/1.58,h/1.86),.07,.1),[{data:poses(role)[2],turn:Math.PI+.23}],Math.min(devicePixelRatio||1,2));
   }
   return {create,portrait};
+})();
+
+</script><script>
+"use strict";
+const Shaomai=(()=>{
+  const white="#f2efe3",tabby="#8b7964",stripe="#473f37",patch="#65594d";
+  function figure(stride,sitting=false){
+    const m=new Campus.Model(),bob=.027*Math.abs(stride);
+    // Local -Z faces the player's camera in the portrait. Fur colours follow
+    // the surface of the mesh so the white bib and saddle read from either side.
+    function oval(x,y,z,rx,ry,rz,color){
+      const cols=14,rows=8;
+      function point(i,j){
+        const a=(i+.5)*Math.PI*2/cols,b=j*Math.PI/rows-Math.PI/2;
+        return [x+rx*Math.cos(b)*Math.cos(a),y+ry*Math.sin(b),z+rz*Math.cos(b)*Math.sin(a)];
+      }
+      for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+        const a=(i+1)*Math.PI*2/cols,b=(j+.5)*Math.PI/rows-Math.PI/2;
+        const nx=Math.cos(b)*Math.cos(a),ny=Math.sin(b),nz=Math.cos(b)*Math.sin(a);
+        const fur=typeof color==="function"?color(nx,ny,nz):color;
+        m.face([point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)],fur,.92+.09*ny-.05*nx-.03*nz);
+      }
+    }
+    function tube(a,b,r,end,c){
+      const va=new THREE.Vector3(...a),vb=new THREE.Vector3(...b),axis=vb.clone().sub(va).normalize();
+      const u=new THREE.Vector3(1,0,0).cross(axis).normalize(),v=axis.clone().cross(u);
+      const ring=(p,r)=>Array.from({length:8},(_,i)=>p.clone().addScaledVector(u,r*Math.cos(i*Math.PI/4)).addScaledVector(v,r*Math.sin(i*Math.PI/4)).toArray());
+      const lo=ring(va,r),hi=ring(vb,end);
+      for(let i=0;i<8;i++){const j=(i+1)%8;m.face([lo[i],lo[j],hi[j],hi[i]],c,.93+.07*Math.sin(i*Math.PI/4));}m.face(hi,c);
+    }
+    m.cylinder(0,.17,0,.32,.63,.008,"#a5a28c",12);
+    const hipZ=sitting?.26:.39,headZ=sitting?-.30:-.55,headY=(sitting?1.13:1.025)+bob;
+    for(const s of [-1,1]){
+      for(const rear of [false,true]){
+        const z=rear?hipZ:headZ+.13,leg=s*stride*(rear?-1:1),paw=z-(sitting&&rear?.15:0)+leg*.16;
+        const x=s*(rear?.163:.135),rootY=rear&&sitting?.55:.67+bob;
+        tube([x,rootY,z],[x,.41,paw+.045],rear?.139:.091,.074,rear?patch:white);
+        tube([x,.415,paw+.045],[x,.239,paw],.075,.066,white);
+        oval(x,.236,paw-.047,.085,.068,.12,white);
+      }
+    }
+    const coat=(nx,ny,nz)=>{
+      if(ny<-.20||nz<-.62||ny<.30&&nx>.6&&nz<.18)return white;
+      return Math.cos(14*nz+nx*.9)>.40?(ny>.6?stripe:patch):tabby;
+    };
+    oval(0,(sitting?.54:.68)+bob,.065,.267,sitting?.35:.275,sitting?.40:.56,coat);
+    oval(0,(sitting?.78:.74)+bob,headZ+.11,.245,sitting?.38:.28,.23,white);
+    const tail=sitting?[[0,.45,.39],[.15,.36,.59],[.32,.23,.56],[.38,.22,.34],[.34,.23,.12]]:
+      [[0,.68+bob,.47],[.04,.78+bob,.72],[.075+.04*stride,.97,.86],[.095+.06*stride,1.16,.88],[.045+.08*stride,1.27,.80]];
+    for(let i=0;i<tail.length-1;i++){
+      const a=tail[i],b=tail[i+1],mid=a.map((n,j)=>n+(b[j]-n)*.52),r=.078-i*.01;
+      tube(a,mid,r,r-.005,i===0?patch:tabby);tube(mid,b,r-.005,r-.01,stripe);
+    }
+    const h=headY,z=headZ;
+    oval(0,h,z,.281,.245,.23,(nx,ny,nz)=>{
+      if(ny<-.38||nz<-.55&&Math.abs(nx)<.21-.07*ny)return white;
+      if(ny>.1&&Math.abs(nx)<.67&&Math.cos(nx*19+ny*2)>.27)return stripe;
+      if(Math.abs(nx)>.55&&ny<.25&&Math.cos(ny*25)>.62)return patch;
+      return tabby;
+    });
+    for(const s of [-1,1]){
+      const outer=[s*.27,h+.12,z-.048],inner=[s*.072,h+.185,z-.069],tip=[s*.253,h+.38,z-.025],back=[s*.198,h+.14,z+.112];
+      m.face([outer,inner,tip],tabby);m.face([tip,back,outer],stripe);m.face([inner,back,tip],patch);
+      m.face([[s*.234,h+.167,z-.055],[s*.121,h+.193,z-.067],[s*.238,h+.307,z-.041]],"#b98d82");
+      oval(s*.114,h+.027,z-.196,.066,.041,.033,"#504a3c");
+      oval(s*.114,h+.029,z-.220,.052,.029,.016,"#adb483");
+      oval(s*.113,h+.029,z-.233,.013,.026,.009,"#292f27");
+      oval(s*.056,h-.079,z-.210,.084,.07,.067,white);
+      for(let i=0;i<2;i++)m.face([[s*.13,h-.073+i*.017,z-.24],[s*.13,h-.067+i*.017,z-.24],[s*(.31+i*.026),h-.09+i*.049,z-.21]],"#d6cfbc");
+    }
+    m.face([[-.037,h-.044,z-.264],[.037,h-.044,z-.264],[0,h-.080,z-.274]],"#8e6a5d");
+    return m.finish();
+  }
+  // The cat can loop around the Red House, head up the library walk, or
+  // continue to the gate and the main avenue. It pauses briefly between walks.
+  const points=[[391,340],[412,340],[481,345],[587,345],[615,345],[615,540],[615,239],[326,239],[225,239],[225,340],[587,249],[594,496],[413,312],[481,312],[416.4,342.5]];
+  const paths=Walkways.network(points,[[0,1],[1,14],[14,2],[2,3],[3,4],[4,5],[4,6],[6,7],[7,8],[8,9],[3,10],[3,11],[1,12],[12,13],[13,2]]);
+  let poses,seated;
+  function create(){
+    if(!poses){poses=[-1,-.5,0,.5,1].map(n=>figure(n));seated=figure(0,true);}
+    const cat=paths.start();paths.advance(cat,Math.random()*1.5);
+    let pause=0,nextRest=8+Math.random()*10;
+    function update(dt){
+      if(pause>0){pause-=dt;return;}
+      paths.advance(cat,dt*1.48);nextRest-=dt;
+      if(nextRest<=0){pause=1.4+Math.random()*2.2;nextRest=8+Math.random()*12;}
+    }
+    function item(){return {x:cat.x,z:cat.z,turn:cat.turn,data:pause>0?seated:poses[2+Math.round(2*Math.sin(cat.steps*6))]};}
+    function portrait(canvas){
+      const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+      AtlasRenderer.paint(canvas,AtlasRenderer.view(0,0,.83,Math.min(w/1.20,h/1.60),.12,.15),[{data:seated,turn:Math.PI+.49}],Math.min(devicePixelRatio||1,2));
+    }
+    return {cat,update,item,portrait};
+  }
+  return {create};
+})();
+
+</script><script>
+"use strict";
+const Fishing=(()=>{
+  const limit=6,cost=3,tradeLimit=2;
+  const empty=()=>({caught:0,trades:[]});
+  const basket=s=>s.caught-cost*s.trades.length;
+  function restore(saved,hallIds){
+    if(!saved||!Number.isInteger(saved.caught)||!Array.isArray(saved.trades))return empty();
+    const caught=Math.max(0,Math.min(limit,saved.caught)),trades=[],used=new Set();
+    for(const pair of saved.trades.slice(0,Math.floor(caught/cost))){
+      if(!Array.isArray(pair)||pair.length!==2||pair[0]===pair[1]||pair.some(id=>!hallIds.includes(id)||used.has(id)))break;
+      trades.push(pair);pair.forEach(id=>used.add(id));
+    }
+    return {caught,trades};
+  }
+  function cast(state,random=Math.random){
+    if(state.caught>=limit)return {state,hooked:0,kept:0};
+    const roll=random(),hooked=roll<.002?3:roll<.052?1:0,kept=Math.min(hooked,limit-state.caught);
+    return {state:kept?{...state,caught:state.caught+kept}:state,hooked,kept};
+  }
+  function tradeReason(state,missing){
+    if(state.trades.length>=tradeLimit)return "本局的兩次兌換都完成了。";
+    if(missing.length<2)return "未取得的科館徽章不足兩枚，魚會留在魚簍裡。";
+    if(basket(state)<cost)return "再帶 "+(cost-basket(state))+" 隻魚來，就能換兩枚徽章。";
+    return "";
+  }
+  function trade(state,missing,random=Math.random){
+    if(tradeReason(state,missing))return state;
+    const pool=missing.slice(),pick=()=>pool.splice(Math.floor(random()*pool.length),1)[0];
+    return {...state,trades:[...state.trades,[pick(),pick()]]};
+  }
+  return {limit,cost,tradeLimit,empty,restore,basket,cast,tradeReason,trade};
 })();
 
 </script><script>
@@ -4419,8 +4670,15 @@ const Certificate=(()=>{
   const scoped=key=>runId?key+"."+runId:key;
   const storeKey=()=>scoped("ntut-campus-explorer.stamps.v1");
   const endingKey=()=>scoped("ntut-campus-explorer.ending.v1");
+  const fishKey=()=>scoped("ntut-campus-explorer.fishing.v1");
   const halls=HallChallenges.halls,hallIds=Object.keys(halls),badges=new Set(),lastPairs=new Map();
   const badgeKey=id=>scoped("ntut-campus-explorer.badge.v1."+id);
+  const studyBadges=new Set();
+  let fishState=Fishing.empty(),fishStorage=true,catLife=null,sideBusy=false;
+  const catWorld=()=>catLife||(catLife=Shaomai.create());
+  const pondPlace=indexById.get("pond");
+  const catTarget={id:"shaomai",name:"校貓燒賣",get entry(){return catWorld().cat;}};
+  let walkingGuide=null;
   let quiz=null,presidents=null,speaker=null,conversationStep=0,award=null;
   function readAward(){
     try{
@@ -4430,7 +4688,12 @@ const Certificate=(()=>{
   }
   readAward();
   function readBadges(){
-    try{for(const id of hallIds)if(localStorage.getItem(badgeKey(id))==="1")badges.add(id);}catch{}
+    try{
+      for(const id of hallIds)if(localStorage.getItem(badgeKey(id))==="1")studyBadges.add(id);
+      const saved=fishStorage&&localStorage.getItem(fishKey());if(saved)fishState=Fishing.restore(JSON.parse(saved),hallIds);
+    }catch{}
+    badges.clear();for(const id of studyBadges)badges.add(id);
+    for(const pair of fishState.trades)for(const id of pair)badges.add(id);
   }
   readBadges();
   let visited=new Set(),running=false,worldData=null,avatarData=null,streetLife=null,frame=0,last=0,dirty=true,lastPaint=0;
@@ -4439,7 +4702,7 @@ const Certificate=(()=>{
     try{const data=JSON.parse(localStorage.getItem(storeKey())||"[]");if(Array.isArray(data))for(const id of data)if(stamps.some(p=>p.id===id))visited.add(id);}catch{}
   }
   readStamps();
-  const ready=()=>visited.size===stamps.length&&badges.size===hallIds.length;
+  const ready=()=>visited.size===stamps.length&&studyBadges.size===hallIds.length;
   const findMessage="手冊集滿了！打開全區地圖，從兩位師長中找到現任校長，請他頒獎。";
   function specimen(p){if(!models.has(p.id))models.set(p.id,Scenery.specimen(p));return models.get(p.id);}
   function drawSpecimen(canvas,p){
@@ -4504,20 +4767,25 @@ const Certificate=(()=>{
       '<div class="help-row"><strong>全區地圖／快走</strong><b><kbd>M</kbd> ／ 按住 <kbd>Shift</kbd></b></div>'+
       '<p>在手機上，按住左下角方向鍵移動，拖曳場景轉動視角。走近地標的互動位置，點選畫面上的地點名稱即可互動。</p><div class="dialog-actions"><button class="primary" data-action="dismiss">知道了</button></div>');
   }
+  function findButtons(){
+    if(award)return "";
+    return '<div class="find-buttons"><button data-action="find-pond">'+icon("pin")+'找魚池</button><button data-action="find-cat">'+icon("compass")+'找燒賣</button></div>';
+  }
   function journal(){
     readBadges();
     const finished=visited.size===stamps.length;
     openDialog("journal","EXPLORER JOURNAL","探索手冊",
       '<div class="final-task"><strong>'+ (award?'本局已結束':ready()?'最終任務・尋找校長':'最終任務・頒獎')+'</strong><p>'+
-      (award?'你的本局獎狀已保存。':ready()?findMessage:'集齊 '+stamps.length+' 枚地標印記與 '+hallIds.length+' 枚科館徽章，即可尋找現任校長。')+'</p>'+
+      (award?'你的本局獎狀已保存。':ready()?findMessage:'完成全部地標打卡與科館挑戰，即可尋找現任校長。已通過 '+studyBadges.size+' / '+hallIds.length+' 館挑戰。')+'</p>'+
       (ready()&&!award?'<p>若請到前任校長，就會領到肄業獎狀，這一局也會結束。</p><details class="identity-clue"><summary>看一個外觀提示</summary><p>留意西裝外套裡的灰色 V 領背心。</p></details>':'')+
       (award?'<button class="outline" data-action="award">查看本局獎狀</button>':ready()?'<button class="outline" data-action="map">查看師長位置</button>':'')+'</div>'+
+      '<section class="fish-journal"><h3>燒賣的魚簍</h3>'+fishTotals()+'<p>紅樓後方可以釣魚。帶三隻魚找燒賣，即可隨機換兩枚還沒取得的科館徽章。</p>'+findButtons()+'</section>'+
       '<p><strong>'+(finished?'成就解鎖・北科校園探索者':'校園打卡任務')+'</strong><br>已收集 '+visited.size+' / '+stamps.length+' 枚地標印記。'+(finished?'你已走訪全部打卡點。':'走到地標附近，查看介紹即可蓋章。')+'</p>'+
       '<div class="progress-bar"><div style="width:'+visited.size/stamps.length*100+'%"></div></div>'+
       stamps.map(p=>'<button class="journal-row" data-place="'+p.id+'"><span>'+number(p)+'</span><strong>'+p.name+'</strong><em class="'+(visited.has(p.id)?'done':'')+'">'+(visited.has(p.id)?'✓ 已打卡':'尚未打卡')+' ›</em></button>').join("")+
       '<section class="badge-collection"><h3>科館徽章 <small>'+badges.size+' / '+hallIds.length+'</small></h3><p>'+
       (badges.size===hallIds.length?'已集滿所有科館徽章！':'選一枚徽章查看館舍。走到館外按 E 挑戰，兩題全對即可取得。')+'</p><div class="badge-grid">'+
-      hallIds.map(id=>'<button class="hall-badge '+(badges.has(id)?'earned':'')+'" data-place="'+id+'"><b aria-hidden="true">'+halls[id].mark+'</b><span>'+indexById.get(id).name+'<small>'+(badges.has(id)?'✓ 已取得':'待挑戰')+'</small></span></button>').join("")+'</div></section>'+
+      hallIds.map(id=>'<button class="hall-badge '+(badges.has(id)?'earned':'')+'" data-place="'+id+'"><b aria-hidden="true">'+halls[id].mark+'</b><span>'+indexById.get(id).name+'<small>'+(studyBadges.has(id)?(fishState.trades.some(pair=>pair.includes(id))?'燒賣贈章・挑戰完成':'✓ 挑戰完成'):badges.has(id)?'燒賣贈章・待挑戰':'待挑戰')+'</small></span></button>').join("")+'</div></section>'+
       '<div class="dialog-actions"><button class="outline" data-action="map">'+icon("map")+'全區地圖</button></div>');
   }
   function startQuiz(){
@@ -4543,7 +4811,7 @@ const Certificate=(()=>{
     if(answers.length<questions.length){quizPage();return;}
     const score=questions.filter((q,i)=>answers[i]===q.answer).length,passed=score===2;
     const wasReady=ready();
-    if(passed){badges.add(p.id);try{localStorage.setItem(badgeKey(p.id),"1");}catch{}}
+    if(passed){studyBadges.add(p.id);try{localStorage.setItem(badgeKey(p.id),"1");}catch{}}
     readBadges();
     const group=halls[p.id],complete=badges.size===hallIds.length;
     openDialog("quiz-result","科館挑戰　·　答對 "+score+" / 2 題",passed?p.name+"挑戰成功":"再試一次",
@@ -4564,6 +4832,7 @@ const Certificate=(()=>{
   }
   function showPlace(p,mode,from){
     const isStamp=stampNumber(p)>0,visiting=mode==="visit";
+    if(p.kind==="pond"&&visiting){if(target===p)target=null;sideDialog("pond");return;}
     let justStamped=false;
     if(visiting&&isStamp&&!visited.has(p.id)){
       visited.add(p.id);justStamped=true;updateCount();
@@ -4576,10 +4845,11 @@ const Certificate=(()=>{
       '<span class="tag">'+(p.tag||'校園地點')+'</span> '+(isStamp&&visited.has(p.id)?'<span class="tag">✓ '+(justStamped?"已取得印記":"已打卡")+'</span>':'')+
       (justStamped&&visited.size===stamps.length?'<p><strong>成就解鎖・北科校園探索者</strong></p>':'')+
       (justStamped&&ready()?'<p class="final-task">'+findMessage+'</p>':'')+
-      '<p>'+(p.text||genericText(p))+'</p>'+(p.feature?'<p>'+p.feature+'</p>':'')+'<a class="source" href="'+p.source+'" target="_blank" rel="noopener">'+(p.sourceName||'北科大官方資料')+' ↗</a>'+(p.photo?'　<a class="source" href="'+p.photo+'" target="_blank" rel="noopener">校方外觀照片 ↗</a>':'')+
+      '<p>'+(p.text||genericText(p))+'</p>'+(p.feature?'<p>'+p.feature+'</p>':'')+(p.kind!=="pond"?'<a class="source" href="'+p.source+'" target="_blank" rel="noopener">'+(p.sourceName||'北科大官方資料')+' ↗</a>':'')+(p.photo?'　<a class="source" href="'+p.photo+'" target="_blank" rel="noopener">校方外觀照片 ↗</a>':'')+
+      (p.id==="red"&&!award?'<div class="red-directions"><p>沿紅樓外牆向西繞到後方，魚池就在紅樓與第二教學大樓之間的庭院。</p>'+findButtons()+'</div>':'')+
       (p.mapUrl?'　<a class="source" href="'+p.mapUrl+'" target="_blank" rel="noopener">Google 地圖 ↗</a>':'')+
       (halls[p.id]?'<div class="hall-invite"><b>'+halls[p.id].mark+'</b><span><strong>科館挑戰'+(badges.has(p.id)?'　✓ 已取得徽章':'')+'</strong><small>'+halls[p.id].subject+' · '+(visiting?'隨機兩題':'到館後可挑戰')+'</small></span></div>':'')+
-      '<div class="dialog-actions">'+(visiting&&halls[p.id]?'<button class="primary" data-action="quiz">'+(badges.has(p.id)?'再次挑戰':'開始科館挑戰')+'</button>':'')+
+      '<div class="dialog-actions">'+(visiting&&halls[p.id]?'<button class="primary" data-action="quiz">'+(studyBadges.has(p.id)?'再次挑戰':'開始科館挑戰')+'</button>':'')+
       (visiting?'<button class="'+(halls[p.id]?'outline':'primary')+'" data-action="dismiss">繼續探索 '+icon("arrow")+'</button>':award?'<button class="primary" data-action="award">查看本局獎狀</button>':'<button class="primary" data-action="track">'+icon("flag")+'設為探索目標</button>')+
       (from?'<button class="outline" data-action="back">返回'+(from==="map"?'地圖':'手冊')+'</button>':'')+'</div>');
     drawSpecimen(body.querySelector("canvas"),p);
@@ -4610,12 +4880,12 @@ const mapBox={left:40,top:16,width:1110,height:685};
       student:"#d3c9ae",complex:"#a3bab0",dorm:"#c3b2c0",pioneer:"#c1c4a8",gate:"#bfaf96",research:"#b7c3cb",metro:"#71a9a7"};
     for(const p of places){
       if(p.kind==="gate")for(const post of P.posts)polygon(post.ring,"#b8a485","#8e826e");
-      else polygon(p.ring,paint[p.style]||(p.kind==="track"?"#c58e77":p.kind==="court"?"#c7ae88":"#cbd0bf"),"#798775");
+      else polygon(p.ring,paint[p.style]||(p.kind==="pond"?"#78a89a":p.kind==="track"?"#c58e77":p.kind==="court"?"#c7ae88":"#cbd0bf"),"#798775");
       if(p.kind==="track")polygon(P.capsule(P.radius-2.12),"#adbf96","#b9a181");
       if(p.atrium)polygon(p.atrium,"#e5e5cc","#aaa991");
     }
     const labels={
-      gate:["忠孝正門",616,562],materials:["材資館",146,383],red:["紅樓",446,328],lib:["圖書館",526,401],
+      gate:["忠孝正門",616,562],materials:["材資館",146,383],red:["紅樓",446,328],pond:["魚池",388,324],lib:["圖書館",526,401],
       guang:["光華館",145,126],memorial:["國父百年紀念館",146,193],hongyu:["宏裕科技\n研究大樓",270,112],six:["第六教學大樓",270,179],
       alumni:["校友會館",364,96],bio:["生物科技館",384,132],chemeng:["化學工程館",386,177],molecular:["分子科學工程館",518,179],
       one:["第一教",275,281],two:["第二教學大樓",405,282],chem:["化學館",540,282],four:["第四教學大樓",249,400,1.571],
@@ -4638,39 +4908,116 @@ const mapBox={left:40,top:16,width:1110,height:685};
     }
     if(target){const a=at(target),[px,py]=onMap(a.x,a.z);g.strokeStyle="#995a29";g.lineWidth=2;g.beginPath();g.arc(px,py,12,0,Math.PI*2);g.stroke();}
     if(running)dot(player.x,player.z,6.5,"#255e86");
+    if(!award){
+      const cat=catWorld().cat,[px,py]=onMap(cat.x,cat.z);
+      dot(cat.x,cat.z,9,"#fff6e6");g.fillStyle="#795b43";
+      for(const [ox,oy,rx,ry,tilt] of [[0,2.3,4,2.9,0],[-4,-1,1.4,2,-.45],[-1.4,-3.4,1.5,2,-.14],[1.8,-3.3,1.5,2,.18],[4.4,-.8,1.4,2,.46]]){
+        g.beginPath();g.ellipse(px+ox,py+oy,rx,ry,tilt,0,2*Math.PI);g.fill();
+      }
+      textAt("燒賣",cat.x,cat.z-3.7,14,"#714d30",0,true);
+    }
     if(ready()&&!award){
       for(const person of roaming().people){dot(person.x,person.z,8,"#765a3e");textAt("?",person.x,person.z,12,"#fff");}
     }
     textAt("N ↑",...P.point(1103,100),16,"#466448");
     canvas.onclick=e=>{
       const b=canvas.getBoundingClientRect(),[x,z]=P.point(mapBox.left+(e.clientX-b.left)/b.width*mapBox.width,mapBox.top+(e.clientY-b.top)/b.height*mapBox.height);
+      if(!award){
+        const cat=catWorld().cat;
+        if(Math.hypot(x-cat.x,z-cat.z)<2.3){track(catTarget);return;}
+      }
       const p=places.find(p=>P.inside(x,z,p.ring))||places.find(p=>(stampNumber(p)||p.style==="metro")&&Math.hypot(x-p.entry.x,z-p.entry.z)<2.3);
       if(p)showPlace(p,"preview","map");
     };
   }
   function mapDialog(){
     openDialog("map","CAMPUS ATLAS","全區地圖",
-      '<div class="map-layout"><div class="map-scroll" tabindex="0" aria-label="可捲動校園地圖"><canvas id="full-map" width="1110" height="685" aria-label="北朝上。建國南路西側為主校區，東側為運動場與宿舍。"></canvas></div><div class="map-list"><button id="map-zoom" aria-pressed="false">＋ 放大平面圖</button><h3>打卡地標</h3>'+
+      findButtons()+'<div class="map-layout"><div class="map-scroll" tabindex="0" aria-label="可捲動校園地圖"><canvas id="full-map" width="1110" height="685" aria-label="北朝上。建國南路西側為主校區，東側為運動場與宿舍。"></canvas></div><div class="map-list"><button id="map-zoom" aria-pressed="false">＋ 放大平面圖</button><h3>打卡地標</h3>'+
       stamps.map(p=>'<button data-place="'+p.id+'"><b>'+number(p)+'</b>'+p.name+'</button>').join("")+
       '<h3>其他校園地點</h3><select id="place-select" aria-label="選擇校園地點"><option value="">選擇地點…</option>'+
-      '<optgroup label="科館挑戰">'+hallIds.map(id=>'<option value="'+id+'">'+indexById.get(id).name+(badges.has(id)?' ✓':'')+'</option>').join("")+'</optgroup>'+
+      '<optgroup label="科館挑戰">'+hallIds.map(id=>'<option value="'+id+'">'+indexById.get(id).name+(studyBadges.has(id)?' ✓':'')+'</option>').join("")+'</optgroup>'+
       '<optgroup label="其他地點">'+places.filter(p=>!stampNumber(p)&&!halls[p.id]).map(p=>'<option value="'+p.id+'">'+p.name+'</option>').join("")+'</optgroup></select></div></div>'+
-      '<p class="map-note">'+(running?'藍點為你的位置。':'')+(ready()&&!award?'兩個棕色問號是師長目前的位置。':'')+'點選建築可設定探索目標。平面依校園配置圖描繪，樓高與立面細節為近似。 <a class="source" href="'+Campus.mapSource+'" target="_blank" rel="noopener">官方校園地圖 ↗</a></p>');
+      '<p class="map-note">'+(running?'藍點為你的位置。':'')+(!award?'腳印是校貓燒賣目前的位置。':'')+(ready()&&!award?'兩個棕色問號是師長目前的位置。':'')+'點選地點可設定探索目標。平面依校園配置圖描繪，樓高與立面細節為近似。 <a class="source" href="'+Campus.mapSource+'" target="_blank" rel="noopener">官方校園地圖 ↗</a></p>');
     paintMap();$("#map-zoom").onclick=e=>{const large=body.querySelector(".map-scroll").classList.toggle("magnified");e.currentTarget.setAttribute("aria-pressed",String(large));e.currentTarget.textContent=large?"− 全區範圍":"＋ 放大平面圖";};$("#place-select").onchange=e=>{if(e.target.value)showPlace(indexById.get(e.target.value),"preview","map");};
   }
   function roaming(){if(!presidents)presidents=Presidents.create();return presidents;}
+  function fishTotals(){
+    return '<div class="fish-totals"><span>魚簍 <b>'+Fishing.basket(fishState)+' 隻</b></span><span>累計釣獲 <b>'+fishState.caught+' / '+Fishing.limit+'</b></span><span>已兌換 <b>'+fishState.trades.length+' / '+Fishing.tradeLimit+'</b></span></div>';
+  }
+  function sideDialog(type){
+    const pond=type==="pond";
+    readBadges();modalPlace=pond?indexById.get("pond"):null;
+    openDialog(type,pond?"紅樓庭院":"校園際遇",pond?"紅樓後方魚池":"校貓・燒賣",
+      '<div class="side-scene '+(pond?'pond-scene':'cat-scene')+'"><canvas aria-label="'+(pond?'石岸環繞的綠水魚池':'白胸、白腳的虎斑校貓燒賣')+'"></canvas>'+(pond?'<i class="bobber" aria-hidden="true"></i>':'')+'</div>'+
+      '<p>'+(pond?'每竿有 5% 釣到一隻，0.2% 釣到三隻，94.8% 空竿。每局最多帶走六隻。':'燒賣抬起頭，嗅了嗅你的魚簍。每帶來三隻魚，牠就送你兩枚隨機的科館徽章。')+'</p>'+
+      '<div id="fish-totals"></div><p class="fish-result" role="status" aria-live="polite"></p>'+
+      '<div class="dialog-actions"><button class="primary" data-action="'+(pond?'cast':'trade')+'">'+(pond?'拋竿釣魚':'用 3 隻魚換 2 枚徽章')+'</button>'+(pond?'<button class="outline" data-action="find-cat">找燒賣</button>':'<button class="outline" data-action="find-pond">找魚池</button>')+'<button class="outline" data-action="dismiss">繼續探索</button></div>');
+    const canvas=body.querySelector("canvas");
+    if(pond)drawSpecimen(canvas,modalPlace);else catWorld().portrait(canvas);
+    updateSide();
+  }
+  function updateSide(message){
+    if(!dialog.open||(modal!=="pond"&&modal!=="cat"))return;
+    const pond=modal==="pond",missing=hallIds.filter(id=>!badges.has(id));
+    const reason=pond?(fishState.caught>=Fishing.limit?"本局已釣滿六隻。":""):Fishing.tradeReason(fishState,missing);
+    $("#fish-totals").innerHTML=fishTotals();
+    const button=body.querySelector(pond?'[data-action="cast"]':'[data-action="trade"]');
+    button.disabled=sideBusy||Boolean(reason);
+    body.querySelector(".fish-result").textContent=[message,reason].filter(Boolean).join(" ");
+  }
+  async function sideAction(type){
+    if(sideBusy||modal!==type||!dialog.open||!running||award)return;
+    const pond=type==="pond",lock=fishKey(),scene=body.querySelector(".side-scene");
+    if(pond?nearest?.kind!=="pond":!catNear())return;
+    sideBusy=true;updateSide();
+    let message="";
+    function commit(){
+      if(lock!==fishKey()||body.querySelector(".side-scene")!==scene||!dialog.open||modal!==type)return;
+      readBadges();readAward();if(award)return;
+      const before=fishState;
+      if(pond){
+        if(before.caught>=Fishing.limit)return;
+        const result=Fishing.cast(before);fishState=result.state;
+        message=result.hooked===0?"浮標晃了一下，這一竿沒有魚上鉤。":result.kept===result.hooked?"釣到了 "+result.kept+" 隻魚！":
+          "三隻上鉤！收進魚簍 "+result.kept+" 隻，其餘放回池中。";
+      }else{
+        fishState=Fishing.trade(before,hallIds.filter(id=>!badges.has(id)));
+        if(fishState===before)return;
+        const pair=fishState.trades[fishState.trades.length-1];
+        pair.forEach(id=>badges.add(id));
+        message="燒賣收下三隻魚，送你「"+indexById.get(pair[0]).name+"」和「"+indexById.get(pair[1]).name+"」徽章。";
+      }
+      if(fishState!==before&&fishStorage){try{localStorage.setItem(lock,JSON.stringify(fishState));}catch{fishStorage=false;}}
+    }
+    try{
+      // Re-read the ledger inside the same lock as the draw and debit. Both
+      // exchanged badges and their cost live in one durable write.
+      if(location.protocol!=="file:"&&navigator.locks){
+        try{await navigator.locks.request(lock,commit);}
+        catch(error){if(error.name!=="SecurityError")throw error;commit();}
+      }else commit();
+      if(pond&&message&&scene.isConnected){
+        scene.classList.add("casting");
+        body.querySelector(".fish-result").textContent="收線中…";
+        await new Promise(resolve=>setTimeout(resolve,360));
+      }
+    }finally{
+      sideBusy=false;scene.classList.remove("casting");
+      updateSide(scene.isConnected?message:"");dirty=true;
+    }
+  }
   function conversation(person){
     speaker=person;conversationStep=0;
     dialoguePage();
   }
   function dialoguePage(){
     const eligible=ready(),second=conversationStep===1;
-    const speech=!eligible?"「我在校園裡散步。等你走遍五處地標、拿到各館徽章，再帶手冊來找我吧。」":
+    const speech=!eligible?"「我在校園裡散步。等你走遍五處地標、通過各館挑戰，再帶手冊來找我吧。」":
       !second?"「跑了這麼多館，辛苦了。可以讓我看看你一路收集的探索手冊嗎？」":
-      "「五枚印記、十二枚徽章，都齊了。獎狀上要寫什麼名字呢？」";
+      "「五處地標、十二館挑戰，都完成了。獎狀上要寫什麼名字呢？」";
     openDialog("conversation","校園際遇","路上的師長",
       '<div class="encounter"><canvas class="speaker-portrait" aria-label="'+(speaker.role==="former"?'白髮、圓框眼鏡、深色西裝配酒紅領帶':'深灰短髮、細框眼鏡、藍色西裝內搭灰背心')+'"></canvas>'+
-      '<div><p>'+speech+'</p>'+(eligible?'':'<small>地標 '+visited.size+' / '+stamps.length+'　·　科館 '+badges.size+' / '+hallIds.length+'</small>')+'</div></div>'+
+      '<div><p>'+speech+'</p>'+(eligible?'':'<small>地標 '+visited.size+' / '+stamps.length+'　·　科館挑戰 '+studyBadges.size+' / '+hallIds.length+'</small>')+'</div></div>'+
       (second?'<label class="recipient">獎狀署名<input id="recipient" maxlength="24" autocomplete="off" placeholder="校園探索者"></label><p>選定頒獎人後，本局即結束。前任校長會頒發肄業獎狀。</p>':'')+
       '<div class="dialog-actions">'+(eligible?'<button class="primary" data-action="'+(second?'accept-award':'talk-next')+'">'+(second?'請這位師長頒獎':'翻開探索手冊')+'</button>':'')+
       '<button class="outline" data-action="dismiss">'+(eligible?'先告辭':'繼續探索')+'</button></div>');
@@ -4704,10 +5051,10 @@ const mapBox={left:40,top:16,width:1110,height:685};
     if(modal!=="ending"||!award)return;
     // Switch the active run first. Reloading midway through cleanup still starts
     // a clean run, and saves from an older tab cannot repopulate its progress.
-    const oldKeys=[storeKey(),endingKey(),...hallIds.map(badgeKey)];
+    const oldKeys=[storeKey(),endingKey(),fishKey(),...hallIds.map(badgeKey)];
     runId=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,9);
     try{localStorage.setItem(runKey,runId);for(const k of oldKeys)localStorage.removeItem(k);}catch{}
-    award=null;visited.clear();badges.clear();lastPairs.clear();target=null;nearest=null;quiz=null;speaker=null;presidents=null;
+    award=null;visited.clear();badges.clear();studyBadges.clear();fishState=Fishing.empty();fishStorage=true;catLife=null;lastPairs.clear();target=null;nearest=null;quiz=null;speaker=null;presidents=null;
     Object.assign(player,spawn,{turn:0,distance:0,pose:2});
     Object.assign(camera,{x:spawn.x,z:spawn.z,angle:.34,tilt:.78,zoom:1});lastPaint=0;
     updateCount();start();
@@ -4719,7 +5066,7 @@ const mapBox={left:40,top:16,width:1110,height:685};
     if(award){showAward();return;}
     closeDialog();if(running)return;
     if(!worldData){worldData=Scenery.full();avatarData=[-1,-.5,0,.5,1].map(Scenery.avatar);streetLife=StreetLife.create();}
-    roaming();running=true;game.hidden=false;document.body.classList.add("playing");world.focus({preventScroll:true});
+    roaming();catWorld();running=true;game.hidden=false;document.body.classList.add("playing");world.focus({preventScroll:true});
     dirty=true;last=0;frame=requestAnimationFrame(loop);
   }
   function home(){
@@ -4746,9 +5093,9 @@ const mapBox={left:40,top:16,width:1110,height:685};
   function distances(){
     let close=null,dist=Infinity,area="",footDist=Infinity;
     for(const p of places){
-      const a=at(p),d=Math.hypot(a.x-player.x,a.z-player.z);
-      if(d<dist){dist=d;close=p;}
       const fd=CampusPlan.distance(player.x,player.z,p);
+      const a=at(p),d=p.kind==="pond"?fd+2.2:Math.hypot(a.x-player.x,a.z-player.z);
+      if(d<dist){dist=d;close=p;}
       if(fd<footDist){footDist=fd;area=p.name;}
     }
     nearest=dist<4.6?close:null;
@@ -4764,26 +5111,33 @@ const mapBox={left:40,top:16,width:1110,height:685};
     if(!presidents||(!ready()&&nearest))return null;
     return presidents.nearby(player);
   }
+  function catNear(){return catLife&&Math.hypot(player.x-catLife.cat.x,player.z-catLife.cat.z)<2.1;}
   function interactionHint(){
-    const teacher=talkTarget(),prompt=$("#interact");
-    prompt.hidden=!teacher&&!nearest;if(prompt.hidden)return;
-    const label=teacher?"與師長交談":(halls[nearest.id]&&!badges.has(nearest.id)?"挑戰・":stampNumber(nearest)&&!visited.has(nearest.id)?"打卡・":"查看・")+nearest.name;
+    const teacher=talkTarget(),cat=catNear(),prompt=$("#interact");
+    prompt.hidden=!teacher&&!cat&&!nearest;if(prompt.hidden)return;
+    const label=target===pondPlace&&nearest===pondPlace?"到魚池釣魚":target===catTarget&&cat?"找燒賣・換徽章":teacher?"與師長交談":cat?"找燒賣・換徽章":nearest.kind==="pond"?"到魚池釣魚":(halls[nearest.id]&&!studyBadges.has(nearest.id)?"挑戰・":stampNumber(nearest)&&!visited.has(nearest.id)?"打卡・":"查看・")+nearest.name;
     const span=prompt.querySelector("span");if(span.textContent!==label)span.textContent=label;
   }
   // Cut away a foreground structure when the segment from the player to the
   // camera intersects its footprint below the roof. Keep its base and collision.
-  function blocksView(p,v){
+  function blocksView(p,v,focus=player){
     const dx=Math.sin(v.angle),dz=Math.cos(v.angle),reach=(p.h+1.6)/Math.tan(v.tilt);
-    if(Math.abs(player.x-p.x)>p.w/2+reach+1||Math.abs(player.z-p.z)>p.d/2+reach+1)return false;
+    if(Math.abs(focus.x-p.x)>p.w/2+reach+1||Math.abs(focus.z-p.z)>p.d/2+reach+1)return false;
     // Test the sight line against the traced edges, including recessed wings.
     for(let i=0;i<p.ring.length;i++){
       const a=p.ring[i],b=p.ring[(i+1)%p.ring.length],ex=b[0]-a[0],ez=b[1]-a[1];
       const det=dx*ez-dz*ex;if(Math.abs(det)<1e-8)continue;
-      const ax=a[0]-player.x,az=a[1]-player.z;
+      const ax=a[0]-focus.x,az=a[1]-focus.z;
       const t=(ax*ez-az*ex)/det,u=(ax*dz-az*dx)/det;
       if(t>=0&&t<=reach&&u>=0&&u<=1)return true;
     }
     return false;
+  }
+  function placeLabel(id,name,x,y,kind){
+    let el=document.getElementById("lbl-"+id);
+    if(!el){el=document.createElement("span");el.id="lbl-"+id;el.className="world-label";$("#worldLabels").append(el);}
+    el.dataset.kind=kind||"";el.textContent=name;el.style.left=x+"px";el.style.top=y+"px";
+    return el;
   }
   function paintWorld(updateHud){
     const w=world.clientWidth,h=world.clientHeight;if(!w||!h)return;
@@ -4791,51 +5145,70 @@ const mapBox={left:40,top:16,width:1110,height:685};
     const v=AtlasRenderer.view(camera.x,camera.z,1.4,scale,camera.angle,camera.tilt);
     const ratio=AtlasRenderer.accelerated?Math.min(devicePixelRatio||1,1.5):.68;
     const items=[{data:worldData.ground}], cutaways=new Set();
+    const focus=target===catTarget?catLife.cat:target===pondPlace?pondPlace:null;
+    const reveal=focus&&Math.hypot(focus.x-player.x,focus.z-player.z)<20;
     for(const s of worldData.structures){
       const p=s.place;
       const [x,y]=AtlasRenderer.project(v,w,h,p.x,p.h/2,p.z);
       const margin=scale*(Math.hypot(p.w,p.d)*.56+p.h*.65+3);
       if(x < -margin||x>w+margin||y < -margin||y>h+margin)continue;
-      const cut=blocksView(p,v);
+      const cut=blocksView(p,v)||(reveal&&blocksView(p,v,focus));
       if(cut)cutaways.add(p.id);
       items.push({data:cut?s.base:s.data});
     }
     const moving=streetLife.visibleItems(v,w,h);
     moving.push(...presidents.items(v,w,h));
+    const [catX,catY]=AtlasRenderer.project(v,w,h,catLife.cat.x,.8,catLife.cat.z),catMargin=scale*1.7;
+    if(catX>=-catMargin&&catX<=w+catMargin&&catY>=-catMargin&&catY<=h+catMargin)moving.push(catLife.item());
     moving.push({data:avatarData[player.pose],x:player.x,z:player.z,turn:player.turn,overlay:true});
     AtlasRenderer.paint(world,v,items,ratio,moving);
     if(updateHud)distances();
     interactionHint();
+    const catTag=document.getElementById("lbl-shaomai");
+    const [tagX,tagY]=AtlasRenderer.project(v,w,h,catLife.cat.x,1.8,catLife.cat.z);
+    if(tagX>42&&tagX<w-42&&tagY>83&&tagY<h-42){
+      placeLabel("shaomai","燒賣",tagX,tagY,"cat");
+    }else if(catTag)catTag.remove();
+    if(target===catTarget||updateHud)navigation();
     if(!updateHud)return;
     const labels=$("#worldLabels"),active=new Set();
     for(const p of places){
       const d=Math.hypot(p.x-player.x,p.z-player.z);
-      if(d>(stampNumber(p)?38:21)&&p!==target)continue;
+      if(d>(stampNumber(p)||p===pondPlace?38:21)&&p!==target)continue;
       const elevation=cutaways.has(p.id)?.9:p.style==="red"?p.h+1.9:p.h+2.0;
       const [x,y]=AtlasRenderer.project(v,w,h,p.x,elevation,p.z);
       if(x<44||x>w-44||y<85||y>h-42)continue;
-      active.add(p.id);let el=document.getElementById("lbl-"+p.id);
-      if(!el){el=document.createElement("span");el.className="world-label";el.id="lbl-"+p.id;labels.append(el);}
-      el.textContent=(p===target?"⚑ ":stampNumber(p)?number(p)+" · ":"")+p.name;
-      el.style.left=x+"px";el.style.top=y+"px";
+      active.add(p.id);
+      placeLabel(p.id,(p===target?"⚑ ":stampNumber(p)?number(p)+" · ":"")+p.name,x,y,p.kind);
     }
-    for(const el of [...labels.children])if(!active.has(el.id.slice(4)))el.remove();
+    for(const el of [...labels.children])if(el.id!=="lbl-shaomai"&&!active.has(el.id.slice(4)))el.remove();
+  }
+  function navigation(){
     let indicator=$("#navigation");
+    const red=indexById.get("red");
+    const nearRed=Math.hypot(player.x-red.x,player.z-red.z)<25;
+    if(!target&&!nearRed){if(indicator)indicator.hidden=true;return;}
+    if(!indicator){indicator=document.createElement("button");indicator.id="navigation";game.append(indicator);}
+    indicator.hidden=false;
     if(target){
-      if(!indicator){indicator=document.createElement("button");indicator.id="navigation";indicator.dataset.action="map";game.append(indicator);}
-      const a=at(target),dx=a.x-player.x,dz=a.z-player.z,angle=camera.angle;
+      indicator.dataset.action="map";
+      const a=at(target),way=walkingGuide?walkingGuide(player,a):null,next=way?way.next:a;
+      const dx=next.x-player.x,dz=next.z-player.z,angle=camera.angle;
       const right=dx*Math.cos(angle)-dz*Math.sin(angle),down=dx*Math.sin(angle)+dz*Math.cos(angle);
       const arrows=["↑","↗","→","↘","↓","↙","←","↖"];
       const arrow=arrows[(8+Math.round(Math.atan2(right,-down)/(Math.PI/4)))%8];
-      indicator.textContent=arrow+"　"+target.name+"　·　"+Math.round(Math.hypot(dx,dz))+" 步";indicator.hidden=false;
-    }else if(indicator)indicator.hidden=true;
+      const arrived=target===catTarget?catNear():target===pondPlace&&nearest===pondPlace;
+      indicator.textContent=arrived?target.name+"　·　按 E 互動":arrow+"　"+target.name+"　·　"+Math.round(Math.hypot(a.x-player.x,a.z-player.z))+" 步";
+    }else{
+      indicator.dataset.action="find-pond";indicator.textContent="紅樓後方有魚池　查看方向 ›";
+    }
   }
   function loop(time){
     if(!running)return;
     const dt=last?Math.min((time-last)/1000,.065):.016;last=time;
     if(!dialog.open&&!document.hidden){
       step(dt);
-      streetLife.update(dt,player);presidents.update(dt);
+      streetLife.update(dt,player);presidents.update(dt);catLife.update(dt);
       const interval=AtlasRenderer.accelerated?(dirty?0:32):(dirty?42:65);
       if(time-lastPaint>=interval){paintWorld(dirty);dirty=false;lastPaint=time;}
     }
@@ -4843,9 +5216,16 @@ const mapBox={left:40,top:16,width:1110,height:685};
   }
   function interact(){
     if(!running||dialog.open||award)return;distances();const person=talkTarget();
-    if(person)conversation(person);else if(nearest)showPlace(nearest,"visit","");
+    if(target===pondPlace&&nearest===pondPlace){showPlace(pondPlace,"visit","");return;}
+    if(target===catTarget&&catNear()){target=null;dirty=true;sideDialog("cat");return;}
+    if(person)conversation(person);else if(catNear())sideDialog("cat");else if(nearest)showPlace(nearest,"visit","");
   }
   function zoom(factor){camera.zoom=Math.max(.62,Math.min(1.8,camera.zoom*factor));dirty=true;}
+  function track(place){
+    if(award||!place)return;
+    target=place;walkingGuide=(place===pondPlace||place===catTarget)?CampusDirections.guide():null;
+    dirty=true;start();notify("跟著畫面上方的箭頭找"+place.name);
+  }
   function action(name){
     switch(name){
       case "play":start();break;case "home":home();break;case "journal":journal();break;case "help":help();break;case "map":mapDialog();break;
@@ -4853,8 +5233,11 @@ const mapBox={left:40,top:16,width:1110,height:685};
       case "talk-next":if(modal==="conversation"&&speaker&&ready()&&conversationStep===0){conversationStep=1;dialoguePage();}break;
       case "accept-award":finishConversation();break;case "award":showAward();break;case "replay":replay();break;
       case "download-award":if(modal==="ending"&&award)Certificate.download($("#certificate"),award);break;
+      case "cast":sideAction("pond");break;case "trade":sideAction("cat");break;
       case "back":if(returnTo==="map")mapDialog();else journal();break;
-      case "track":if(modalPlace){target=modalPlace;dirty=true;start();notify("探索目標已設為"+target.name);}break;
+      case "find-pond":track(pondPlace);break;
+      case "find-cat":track(catTarget);break;
+      case "track":track(modalPlace);break;
     }
   }
   document.addEventListener("click",e=>{
@@ -4879,9 +5262,9 @@ const mapBox={left:40,top:16,width:1110,height:685};
   window.addEventListener("storage",e=>{
     if(e.key===runKey&&e.newValue!==runId){location.reload();return;}
     if(e.key===endingKey()&&e.newValue){readAward();if(award)showAward();return;}
-    if(e.key===storeKey()||(e.key&&hallIds.some(id=>badgeKey(id)===e.key))){
+    if(e.key===storeKey()||e.key===fishKey()||(e.key&&hallIds.some(id=>badgeKey(id)===e.key))){
       readStamps();readBadges();updateCount();dirty=true;
-      if(modal==="journal")journal();else if(modal==="map")paintMap();
+      if(modal==="journal")journal();else if(modal==="map")paintMap();else updateSide();
     }
   });
   document.addEventListener("visibilitychange",()=>{keys.clear();last=0;});
@@ -4900,6 +5283,8 @@ const mapBox={left:40,top:16,width:1110,height:685};
   window.addEventListener("resize",()=>{dirty=true;cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{
     drawHome();if(dialog.open&&modal==="place"&&modalPlace)drawSpecimen(body.querySelector("canvas"),modalPlace);
     if(dialog.open&&modal==="conversation"&&speaker)Presidents.portrait(body.querySelector("canvas"),speaker.role);
+    if(dialog.open&&modal==="cat")catWorld().portrait(body.querySelector("canvas"));
+    if(dialog.open&&modal==="pond")drawSpecimen(body.querySelector("canvas"),modalPlace);
   });});
   function selectSection(){
     const index=document.querySelector("#landmarks").getBoundingClientRect().top<innerHeight*.48;
