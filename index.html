@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#173e32">
+  <title>NTUT 3D Campus Explorer — 北科大 3D 校園探索遊戲</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="icon-defs" aria-hidden="true"><defs>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m16.4 7.6-2.9 5.9-5.9 2.9 2.9-5.9z"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.4"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 3h14v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2m1 0v14M4 18h15m-9-11h6m-6 3h4"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1m-11 3h8"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="14" cy="4" r="2"/><path d="m7 12 3-5 4 1 2 4 4 1m-7-5-2 7 4 3 2 4m-6-7-3 5-4 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m2 11 10-8 10 8M5 9v12h14V9m-10 12v-7h6v7"/></symbol>
+</defs></svg>
+<header>
+ <div class="bar wrap">
+  <a class="brand" href="#top" aria-label="北科探索誌首頁"><span class="brand-icon"><svg><use href="#i-map"/></svg><i></i></span><span>北科探索誌<small>NTUT CAMPUS EXPLORER</small></span></a>
+  <nav aria-label="主選單"><a class="selected" href="#top">探索首頁</a><a href="#landmarks">校園地標</a><button data-action="help">操作指南</button></nav>
+  <button class="journal" data-action="journal"><svg><use href="#i-book"/></svg>探索手冊<span class="count">0 / 5</span></button>
+ </div>
+</header>
+<main id="top" class="wrap">
+ <section class="hero">
+  <div class="intro">
+    <div class="eyebrow"><span class="rule"></span> NTUT 3D CAMPUS EXPLORER</div>
+    <h1>走進北科<span class="orange">，</span><br>探索校園<span class="orange">。</span></h1>
+    <p>從忠孝正門出發，穿過林蔭步道與紅磚校舍。<br class="wide">走訪校園地標，挑戰科館考題，收集專屬徽章。</p>
+    <div class="hero-actions"><button class="primary" data-action="play"><svg><use href="#i-compass"/></svg><span id="play-label">開始探索</span><svg class="forward"><use href="#i-arrow"/></svg></button><button class="outline" data-action="help"><svg><use href="#i-key"/></svg>操作指南</button></div>
+    <div class="metadata"><span><svg><use href="#i-pin"/></svg>臺北市・大安區</span><i></i><span><svg><use href="#i-layers"/></svg>主校區 ＋ 東校區</span></div>
+  </div>
+  <figure class="diorama">
+   <div class="plot-top"><span><b></b> 校園鳥瞰</span><small>ISOMETRIC VIEW</small></div>
+   <canvas id="hero-art" aria-label="依校園平面配置建模的北科大主校區與東校區"></canvas>
+   <div class="north" aria-hidden="true">N<i></i></div>
+   <figcaption><span><b></b>互動地標</span><button data-action="map" title="開啟完整校園地圖"><svg><use href="#i-expand"/></svg>全區地圖</button></figcaption>
+  </figure>
+ </section>
+ <section id="landmarks" class="landmarks">
+   <div class="section-line"><div><div class="eyebrow"><span class="rule"></span> LANDMARK INDEX</div><h2>校園地標</h2></div><button class="text-btn" data-action="journal">查看探索手冊 <svg><use href="#i-arrow"/></svg></button></div>
+   <div id="cards" class="cards"></div>
+ </section>
+ <footer><span>NTUT 3D Campus Explorer</span><span>國立臺北科技大學校園探索遊戲</span></footer>
+</main>
+<section id="game" hidden aria-label="校園遊戲">
+ <canvas id="world" tabindex="0" aria-label="校園遊戲場景，方向鍵或 WASD 移動，E 互動"></canvas>
+ <div class="hud top"><button class="hud-btn" data-action="home"><svg><use href="#i-home"/></svg><span>探索首頁</span></button><div class="hud-loc"><small>目前位置</small><strong id="location">忠孝正門</strong></div><div class="hud-right"><button class="hud-btn" data-action="map"><svg><use href="#i-map"/></svg><span>全區地圖</span></button><button class="hud-btn" data-action="journal"><svg><use href="#i-book"/></svg><span class="count">0 / 5</span></button></div></div>
+ <div id="worldLabels" aria-hidden="true"></div>
+ <button id="interact" class="interact" hidden><kbd>E</kbd><span></span></button>
+ <div class="hud bottom"><div class="hud-keys"><b>W A S D</b> 移動 <b>拖曳</b> 轉動視角 <b>M</b> 地圖</div><div class="zoom"><button data-action="minus" aria-label="拉遠視角">−</button><button data-action="plus" aria-label="拉近視角">＋</button><button data-action="help" aria-label="操作指南">?</button></div></div>
+ <div class="pad" aria-label="觸控移動"><button data-move="KeyW" aria-label="前進">▲</button><button data-move="KeyA" aria-label="向左">◀</button><button data-move="KeyS" aria-label="後退">▼</button><button data-move="KeyD" aria-label="向右">▶</button></div>
+</section>
+<dialog id="dialog" aria-labelledby="dialog-title">
+ <div class="dialog-head"><div><div id="dialog-kicker" class="eyebrow"></div><h2 id="dialog-title"></h2></div><button id="dismiss" class="round" aria-label="關閉視窗"><svg><use href="#i-close"/></svg></button></div>
+ <div id="dialog-body"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<noscript>請開啟瀏覽器的 JavaScript 以載入 3D 校園遊戲。</noscript>
+<script src="./vendor/three.r137.min.js"></script>
+<script src="./layout.js"></script><script src="./campus.js"></script><script src="./architecture.js"></script><script src="./scenes.js"></script><script src="./renderer.js"></script><script src="./streetlife.js"></script><script src="./presidents.js"></script><script src="./challenges.js"></script><script src="./certificate.js"></script><script src="./game.js"></script>
+</body></html>
+
