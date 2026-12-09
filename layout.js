@@ -61,6 +61,7 @@ const CampusPlan=(()=>{
   site("two","第二教學大樓","329,270 399,270 399,265 408,265 408,270 480,270 480,295 422,295 422,306 388,306 388,295 329,295",[405,313],8.5,3,"ochre");
   site("chem","化學館","503,270 577,270 577,333 550,333 550,296 503,296",[526,304],7.5,3,"tan");
   site("red","紅樓",rect(418,316,474,340),[484,328],5.8,2,"red");
+  site("pond","紅樓後方魚池",rect(372,314,405,333),[391,338],.65,1,"pond",{kind:"pond",tag:"釣魚點",tint:"#dcebe0",text:"在北朝上的全區地圖上，魚池位於紅樓西側、第二教學大樓南側。走到石岸就能下竿，魚可以帶去找校貓燒賣換科館徽章。"});
   site("four","第四教學大樓",rect(235,350,262,450),[226,400],9,4,"screen");
   site("history","校史館（一大川堂）","278,343 413,343 413,372 304,372 304,426 313,426 313,454 278,454",[354,379],3.7,1,"history");
   site("three","第三教學大樓","335,383 483,383 483,453 433,453 433,465 372,465 372,453 335,453",[405,469],9.5,4,"third",{atrium:rect(352,403,467,435)});
@@ -123,9 +124,10 @@ const CampusPlan=(()=>{
   const walkBounds=walkPolys.map(p=>({poly:p,...bounds(p)}));
   function outdoors(x,z){return walkBounds.some(p=>x>=p.l&&x<=p.r&&z>=p.n&&z<=p.s&&inside(x,z,p.poly));}
   const structures=places.filter(p=>p.kind==="building");
+  const barriers=places.filter(p=>p.kind==="building"||p.kind==="pond");
   const posts=[],trees=[];
   function blocked(x,z,r=.37){
-    for(const p of structures){
+    for(const p of barriers){
       if(x<p.l-r||x>p.r+r||z<p.n-r||z>p.s+r)continue;
       // Covered atrium is part of the indoor building.
       if(distance(x,z,p)<r)return true;

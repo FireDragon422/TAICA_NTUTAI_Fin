@@ -52,12 +52,40 @@ const Scenery=(()=>{
       const [x,z]=P.point(u,v);if(!P.blocked(x,z,1.65))bench(m,x,z);
     }
   }
+  function pond(m,p){
+    const {x,z,w,d,l,r,n,s}=p,stone="#919f97",water="#418c85";
+    m.box(x,.08,z,w,.19,d,"#6d7972");
+    m.box(x,.27,z,w-.36,.07,d-.36,water);
+    for(const edge of [l+.14,r-.14])m.box(edge,.24,z,.28,.23,d,stone);
+    for(const edge of [n+.14,s-.14])m.box(x,.24,edge,w-.54,.23,.28,stone);
+    // The long stone coping is divided into slabs; the landing is at the south bank.
+    for(let i=0;i<10;i++)for(const edge of [n+.14,s-.14]){
+      m.box(l+(i+.5)*w/10,.47,edge,w/10-.025,.055,.33,i%3?"#c3c6b9":"#b4bcaf");
+    }
+    for(const edge of [l+.14,r-.14])m.box(edge,.47,z,.33,.055,d-.54,"#bbc2b7");
+    m.box(p.entry.x,.15,s+.55,2.25,.055,.95,"#c4c6b7");
+    for(const [u,v] of [[.24,.28],[.33,.37],[.65,.70],[.79,.48]]){
+      const cx=l+w*u,cz=n+d*v;
+      m.tile(cx,cz,.64,.035,"#a1c4ae",.352);
+      m.tile(cx+.25,cz+.10,.32,.027,"#a1c4ae",.352);
+    }
+    for(const [u,v,c] of [[.36,.54,"#be8553"],[.63,.42,"#b19a6c"],[.68,.53,"#c68e65"]]){
+      const cx=l+w*u,cz=n+d*v;
+      m.face([[cx-.23,.355,cz],[cx,.355,cz-.077],[cx+.23,.355,cz],[cx,.355,cz+.077]],c);
+      m.face([[cx+.16,.355,cz],[cx+.32,.355,cz-.09],[cx+.32,.355,cz+.09]],c);
+    }
+    for(let i=0;i<7;i++){
+      const cx=l+.6+(i%3)*.22,cz=n+.48+Math.floor(i/3)*.21;
+      m.face([[cx-.03,.34,cz],[cx+.04,.34,cz],[cx+.12*Math.sin(i),.78+(i%3)*.14,cz+.10]],"#638058");
+    }
+  }
   function full(){
     if(cache)return cache;
     const ground=new Model(),structures=[];
     roadSurface(ground);
     for(const p of P.places){
       if(p.kind==="gate"){A.gate(ground);continue;}
+      if(p.kind==="pond"){pond(ground,p);continue;}
       if(p.kind==="track"||p.kind==="court"){A.field(ground,p);continue;}
       const solid=new Model(),base=new Model();
       A.build(solid,p);
@@ -77,6 +105,7 @@ const Scenery=(()=>{
     const base=[[p.l-pad,p.n-pad],[p.r+pad,p.n-pad],[p.r+pad,p.s+pad+1.5],[p.l-pad,p.s+pad+1.5]];
     A.shell(m,base,-.9,.03,"#b6a487","#c2cdb2");
     if(p.kind==="gate")A.gate(m);
+    else if(p.kind==="pond")pond(m,p);
     else if(p.kind==="track"||p.kind==="court")A.field(m,p);
     else A.build(m,p);
     return {data:m.finish(),size:Math.max(p.w+2*pad,p.d+2*pad+1.5),height:p.h};

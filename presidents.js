@@ -86,28 +86,13 @@ const Presidents=(()=>{
   // on arrival, so a player can follow them without any jumps between routes.
   const points=[[615,558],[615,320],[615,239],[587,239],[326,239],[225,239],[92,239],[225,340],[225,431],[148,431],[587,345],[594,496],[802,320],[850,352],[980,333],[1068,320],[1001,500]];
   const links=[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[5,7],[7,8],[8,9],[3,10],[10,11],[1,12],[12,13],[13,14],[14,15],[14,16]];
-  const nodes=points.map(([u,v])=>({pos:CampusPlan.point(u,v),links:[]}));
-  for(const [a,b] of links){nodes[a].links.push(b);nodes[b].links.push(a);}
-  function pick(list){return list[Math.floor(Math.random()*list.length)];}
+  const paths=Walkways.network(points,links);
   function create(){
-    const starts=nodes.map((_,i)=>i),first=pick(starts);
-    const second=pick(starts.filter(i=>Math.hypot(nodes[i].pos[0]-nodes[first].pos[0],nodes[i].pos[1]-nodes[first].pos[1])>32));
-    function walker(role,from){
-      return {role,from,to:pick(nodes[from].links),progress:0,speed:1.18+Math.random()*.34,steps:0,x:nodes[from].pos[0],z:nodes[from].pos[1],turn:0,poses:poses(role)};
-    }
-    const people=[walker("former",first),walker("current",second)];
-    function advance(a,distance){
-      a.steps+=distance;
-      while(true){
-        const [x,z]=nodes[a.from].pos,[u,v]=nodes[a.to].pos,dx=u-x,dz=v-z,len=Math.hypot(dx,dz);
-        if(a.progress+distance<len){
-          a.progress+=distance;a.x=x+dx*a.progress/len;a.z=z+dz*a.progress/len;a.turn=Math.atan2(-dx,-dz);return;
-        }
-        distance-=len-a.progress;const previous=a.from;a.from=a.to;
-        const next=nodes[a.from].links.filter(n=>n!==previous);a.to=next.length?pick(next):previous;a.progress=0;
-      }
-    }
-    for(const p of people)advance(p,Math.random()*4);
+    const first=paths.start(),second=paths.start(first);
+    const people=[first,second].map((p,i)=>{
+      const role=i===0?"former":"current";
+      paths.advance(p,Math.random()*4);return {...p,role,speed:1.18+Math.random()*.34,poses:poses(role)};
+    });
     function nearby(player){
       let closest=null,distance=2.65;
       for(const a of people){const d=Math.hypot(a.x-player.x,a.z-player.z);if(d<distance){distance=d;closest=a;}}
@@ -118,7 +103,7 @@ const Presidents=(()=>{
         return x>=-pad&&x<=w+pad&&y>=-pad&&y<=h+pad;
       }).map(a=>({x:a.x,z:a.z,turn:a.turn,data:a.poses[2+Math.round(Math.sin(a.steps*3.65)*2)]}));
     }
-    return {people,nearby,items,update:dt=>{for(const p of people)advance(p,p.speed*dt);}};
+    return {people,nearby,items,update:dt=>{for(const p of people)paths.advance(p,p.speed*dt);}};
   }
   function portrait(canvas,role){
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
